@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3面完結ゲーム骨組み＋スコア評価</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(135deg, #fff7dd, #dff3ff);
+      color: #3b2f2f;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #game {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    .screen.active { display: flex; }
+    .panel {
+      width: min(92vw, 560px);
+      background: rgba(255,255,255,0.88);
+      border: 3px solid rgba(80,60,40,0.15);
+      border-radius: 24px;
+      padding: 24px;
+      box-shadow: 0 14px 40px rgba(0,0,0,0.15);
+    }
+    h1 { font-size: 32px; margin: 0 0 12px; }
+    h2 { font-size: 26px; margin: 0 0 12px; }
+    p { line-height: 1.7; }
+    button {
+      border: none;
+      border-radius: 999px;
+      padding: 13px 22px;
+      margin: 8px;
+      font-size: 16px;
+      font-weight: 700;
+      color: white;
+      background: #ff8a3d;
+      box-shadow: 0 5px 0 #c85e19;
+      cursor: pointer;
+    }
+    button:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 #c85e19;
+    }
+    .dangerButton { background: #e85d75; box-shadow: 0 5px 0 #aa2840; }
+    .charList {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 18px 0;
+    }
+    .charCard {
+      background: #fff;
+      border: 3px solid transparent;
+      border-radius: 18px;
+      padding: 14px 8px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.10);
+    }
+    .charCard.selected {
+      border-color: #ff8a3d;
+      background: #fff1df;
+    }
+    .charIcon { font-size: 38px; }
+    .stageArea {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, #c9f2ff, #fff6d6);
+      overflow: hidden;
+    }
+    .stageArea.bonusBg {
+      background: radial-gradient(circle at top, #fff6a8, #ffd6e8 45%, #d9f7ff 100%);
+    }
+    .hud {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      align-items: center;
+      z-index: 5;
+      background: rgba(255,255,255,0.80);
+      border-radius: 16px;
+      padding: 8px 10px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .hud div {
+      white-space: nowrap;
+    }
+    #player {
+      position: absolute;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      left: calc(50% - 29px);
+      bottom: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 34px;
+      background: white;
+      border: 4px solid #ff8a3d;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+      z-index: 4;
+    }
+    .enemy, .goalItem, .bonusItem {
+      position: absolute;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 25px;
+      background: white;
+      box-shadow: 0 5px 14px rgba(0,0,0,0.15);
+    }
+    .enemy { border: 3px solid #e85d75; }
+    .goalItem { border: 3px solid #3cb371; }
+    .bonusItem {
+      border: 3px solid #f7b500;
+      animation: bonusSpin 1s infinite alternate;
+    }
+    @keyframes bonusSpin {
+      from { transform: rotate(-8deg) scale(1); }
+      to { transform: rotate(8deg) scale(1.1); }
+    }
+    .boss {
+      width: 82px;
+      height: 82px;
+      font-size: 45px;
+      border-width: 5px;
+      animation: bossPulse 0.7s infinite alternate;
+    }
+    @keyframes bossPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.12); }
+    }
+    .rankBox {
+      font-size: 54px;
+      font-weight: 900;
+      margin: 8px 0;
+    }
+    .rollBox {
+      height: 260px;
+      overflow: hidden;
+      position: relative;
+      margin-top: 16px;
+      background: rgba(0,0,0,0.05);
+      border-radius: 18px;
+    }
+    .rollText {
+      position: absolute;
+      width: 100%;
+      animation: roll 11s linear infinite;
+      line-height: 2.2;
+      font-weight: 700;
+    }
+    @keyframes roll {
+      from { top: 100%; }
+      to { top: -115%; }
+    }
+    .note {
+      font-size: 13px;
+      opacity: 0.75;
+    }
+  </style>
+</head>
+<body>
+  <div id="game">
+    <section id="opening" class="screen active">
+      <div class="panel">
+        <h1>🌈 3ステージ冒険ゲーム</h1>
+        <p>敵を避けながら、緑のアイテムを集めるとステージクリアです。</p>
+        <p>通常面でもスコアが入り、最後にランク評価が出ます。</p>
+        <p class="note">Stage1のあとに、ご褒美のボーナスステージがあります。</p>
+        <button onclick="showScreen('characterSelect')">スタート</button>
+      </div>
+    </section>
+
+    <section id="characterSelect" class="screen">
+      <div class="panel">
+        <h2>キャラクターを選ぶ</h2>
+        <div class="charList">
+          <div class="charCard selected" onclick="selectCharacter('🐱', this)">
+            <div class="charIcon">🐱</div>
+            <div>ねこ</div>
+          </div>
+          <div class="charCard" onclick="selectCharacter('🐶', this)">
+            <div class="charIcon">🐶</div>
+            <div>いぬ</div>
+          </div>
+          <div class="charCard" onclick="selectCharacter('🧑‍⚕️', this)">
+            <div class="charIcon">🧑‍⚕️</div>
+            <div>ドクター</div>
+          </div>
+        </div>
+        <button onclick="enterStage(1)">このキャラで出発</button>
+      </div>
+    </section>
+
+    <section id="stageIntro" class="screen">
+      <div class="panel">
+        <h2 id="stageIntroTitle">ステージ1へ</h2>
+        <p id="stageIntroText">準備はいいですか？</p>
+        <p class="note">✅ +100点 / クリア時に残りライフボーナス</p>
+        <button onclick="startStage()">ステージ開始</button>
+      </div>
+    </section>
+
+    <section id="bonusIntro" class="screen">
+      <div class="panel">
+        <h2>✨ ボーナスステージ！</h2>
+        <p>10秒間だけ、星を集め放題です。<br>敵はいません。スコアを伸ばそう。</p>
+        <p class="note">⭐ +50点 / 💎 +250点</p>
+        <button onclick="startBonusStage()">ボーナス開始</button>
+      </div>
+    </section>
+
+    <section id="playScreen" class="screen">
+      <div class="stageArea" id="stageArea">
+        <div class="hud">
+          <div id="hudStage">Stage 1</div>
+          <div id="hudScore">Score 0</div>
+          <div id="hudItem">Item 0 / 3</div>
+          <div id="hudLife">Life 3</div>
+        </div>
+        <div id="player">🐱</div>
+      </div>
+    </section>
+
+    <section id="stageClear" class="screen">
+      <div class="panel">
+        <h2 id="clearTitle">ステージクリア！</h2>
+        <p id="clearText">よくやりました。</p>
+        <p id="clearScoreText" class="note">スコア加算</p>
+        <button id="nextStageButton" onclick="goNextStage()">次の面へ</button>
+      </div>
+    </section>
+
+    <section id="bonusClear" class="screen">
+      <div class="panel">
+        <h2>🌟 ボーナス終了！</h2>
+        <p id="bonusResultText">星を集めました。</p>
+        <button onclick="enterStage(2)">ステージ2へ</button>
+      </div>
+    </section>
+
+    <section id="gameOver" class="screen">
+      <div class="panel">
+        <h2>💥 やられてしまった！</h2>
+        <p id="gameOverText">もう一度挑戦できます。</p>
+        <p id="gameOverScore" class="note">現在スコア：0</p>
+        <button onclick="retryStage()">この面から再スタート</button>
+        <button class="dangerButton" onclick="resetGame()">最初からやり直す</button>
+      </div>
+    </section>
+
+    <section id="ending" class="screen">
+      <div class="panel">
+        <h2>🎉 全面クリア！</h2>
+        <div id="finalRank" class="rankBox">A</div>
+        <p id="endingScore">最終スコア：0</p>
+        <p id="endingComment">冒険は無事に終わりました。</p>
+        <div class="rollBox">
+          <div class="rollText">
+            <div>ENDING CREDITS</div>
+            <div>企画：あなた</div>
+            <div>キャラクター：選ばれし仲間</div>
+            <div>通常ステージ：3面完結システム</div>
+            <div>ボーナスステージ：星集めチャレンジ</div>
+            <div>スコア評価：C / B / A / S</div>
+            <div>ボス戦：ステージ3</div>
+            <div>制作補助：ChatGPT</div>
+            <div>THANK YOU FOR PLAYING!</div>
+          </div>
+        </div>
+        <button onclick="resetGame()">もう一度遊ぶ</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let selectedCharacter = '🐱';
+    let currentStage = 1;
+    let itemCount = 0;
+    let requiredItems = 3;
+    let life = 3;
+    let score = 0;
+    let bonusTime = 10;
+    let isBonus = false;
+    let playerX = window.innerWidth / 2 - 29;
+    let playerY = window.innerHeight - 115;
+    let gameLoop = null;
+    let spawnLoop = null;
+    let bonusTimerLoop = null;
+    let touchStartX = null;
+    let touchStartY = null;
+
+    const player = document.getElementById('player');
+    const stageArea = document.getElementById('stageArea');
+
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+    }
+
+    function selectCharacter(char, element) {
+      selectedCharacter = char;
+      document.querySelectorAll('.charCard').forEach(card => card.classList.remove('selected'));
+      element.classList.add('selected');
+    }
+
+    function enterStage(stage) {
+      stopLoops();
+      isBonus = false;
+      stageArea.classList.remove('bonusBg');
+      currentStage = stage;
+      document.getElementById('stageIntroTitle').textContent = `ステージ${stage}へ`;
+      if (stage === 1) {
+        document.getElementById('stageIntroText').textContent = 'まずは基本ステージ。緑のアイテムを集めよう。';
+      } else if (stage === 2) {
+        document.getElementById('stageIntroText').textContent = '少し敵が速くなります。落ち着いて避けよう。';
+      } else {
+        document.getElementById('stageIntroText').textContent = '最終ステージ。ボスが登場します。';
+      }
+      showScreen('stageIntro');
+    }
+
+    function startStage() {
+      clearObjects();
+      isBonus = false;
+      stageArea.classList.remove('bonusBg');
+      itemCount = 0;
+      life = 3;
+      requiredItems = currentStage === 3 ? 5 : 3;
+      playerX = window.innerWidth / 2 - 29;
+      playerY = window.innerHeight - 115;
+      player.textContent = selectedCharacter;
+      updatePlayer();
+      updateHud();
+      showScreen('playScreen');
+
+      spawnLoop = setInterval(spawnObject, Math.max(450, 1000 - currentStage * 180));
+      gameLoop = setInterval(updateGame, 16);
+    }
+
+    function startBonusStage() {
+      stopLoops();
+      clearObjects();
+      isBonus = true;
+      stageArea.classList.add('bonusBg');
+      bonusTime = 10;
+      playerX = window.innerWidth / 2 - 29;
+      playerY = window.innerHeight - 115;
+      player.textContent = selectedCharacter;
+      updatePlayer();
+      updateBonusHud();
+      showScreen('playScreen');
+
+      spawnLoop = setInterval(spawnBonusItem, 260);
+      gameLoop = setInterval(updateGame, 16);
+      bonusTimerLoop = setInterval(() => {
+        bonusTime--;
+        updateBonusHud();
+        if (bonusTime <= 0) {
+          finishBonusStage();
+        }
+      }, 1000);
+    }
+
+    function stopLoops() {
+      clearInterval(gameLoop);
+      clearInterval(spawnLoop);
+      clearInterval(bonusTimerLoop);
+      gameLoop = null;
+      spawnLoop = null;
+      bonusTimerLoop = null;
+    }
+
+    function clearObjects() {
+      document.querySelectorAll('.enemy, .goalItem, .bonusItem').forEach(el => el.remove());
+    }
+
+    function updateHud() {
+      document.getElementById('hudStage').textContent = `Stage ${currentStage}`;
+      document.getElementById('hudScore').textContent = `Score ${score}`;
+      document.getElementById('hudItem').textContent = `Item ${itemCount} / ${requiredItems}`;
+      document.getElementById('hudLife').textContent = `Life ${life}`;
+    }
+
+    function updateBonusHud() {
+      document.getElementById('hudStage').textContent = 'Bonus';
+      document.getElementById('hudScore').textContent = `Score ${score}`;
+      document.getElementById('hudItem').textContent = 'Star chance';
+      document.getElementById('hudLife').textContent = `Time ${bonusTime}`;
+    }
+
+    function updatePlayer() {
+      player.style.left = playerX + 'px';
+      player.style.top = playerY + 'px';
+    }
+
+    function spawnObject() {
+      const obj = document.createElement('div');
+      const isGoal = Math.random() < 0.35;
+      obj.className = isGoal ? 'goalItem' : 'enemy';
+      obj.textContent = isGoal ? '✅' : (currentStage === 3 && Math.random() < 0.35 ? '👾' : '💣');
+      if (!isGoal && obj.textContent === '👾') obj.classList.add('boss');
+      obj.style.left = Math.random() * (window.innerWidth - 80) + 'px';
+      obj.style.top = '-90px';
+      obj.dataset.speed = (2 + currentStage * 0.7 + Math.random() * 1.8).toString();
+      stageArea.appendChild(obj);
+    }
+
+    function spawnBonusItem() {
+      const obj = document.createElement('div');
+      obj.className = 'bonusItem';
+      obj.textContent = Math.random() < 0.2 ? '💎' : '⭐';
+      obj.style.left = Math.random() * (window.innerWidth - 60) + 'px';
+      obj.style.top = '-60px';
+      obj.dataset.speed = (2.4 + Math.random() * 2.8).toString();
+      stageArea.appendChild(obj);
+    }
+
+    function updateGame() {
+      const objects = document.querySelectorAll('.enemy, .goalItem, .bonusItem');
+      objects.forEach(obj => {
+        const y = parseFloat(obj.style.top);
+        const speed = parseFloat(obj.dataset.speed);
+        obj.style.top = (y + speed) + 'px';
+
+        if (y > window.innerHeight + 100) {
+          obj.remove();
+          return;
+        }
+
+        if (isHit(player, obj)) {
+          if (obj.classList.contains('bonusItem')) {
+            score += obj.textContent === '💎' ? 250 : 50;
+            obj.remove();
+            updateBonusHud();
+          } else if (obj.classList.contains('goalItem')) {
+            itemCount++;
+            score += 100;
+            obj.remove();
+            updateHud();
+            if (itemCount >= requiredItems) {
+              stageClear();
+            }
+          } else {
+            life--;
+            score = Math.max(0, score - 50);
+            obj.remove();
+            updateHud();
+            if (life <= 0) {
+              playerDead();
+            }
+          }
+        }
+      });
+    }
+
+    function isHit(a, b) {
+      const ar = a.getBoundingClientRect();
+      const br = b.getBoundingClientRect();
+      return !(
+        ar.right < br.left ||
+        ar.left > br.right ||
+        ar.bottom < br.top ||
+        ar.top > br.bottom
+      );
+    }
+
+    function stageClear() {
+      stopLoops();
+      clearObjects();
+
+      const clearBonus = life * 300;
+      score += clearBonus;
+
+      document.getElementById('clearTitle').textContent = `ステージ${currentStage}クリア！`;
+      document.getElementById('clearScoreText').textContent = `残りライフボーナス：+${clearBonus}点 / 現在スコア：${score}点`;
+
+      if (currentStage === 1) {
+        document.getElementById('clearText').textContent = 'ボーナスステージが開放されました。';
+        document.getElementById('nextStageButton').textContent = 'ボーナスステージへ';
+      } else if (currentStage < 3) {
+        document.getElementById('clearText').textContent = '次の面へ進めます。';
+        document.getElementById('nextStageButton').textContent = '次の面へ';
+      } else {
+        document.getElementById('clearText').textContent = 'すべてのステージを突破しました。';
+        document.getElementById('nextStageButton').textContent = 'エンディングへ';
+      }
+      showScreen('stageClear');
+    }
+
+    function goNextStage() {
+      if (currentStage === 1) {
+        showScreen('bonusIntro');
+      } else if (currentStage >= 3) {
+        showEnding();
+      } else {
+        enterStage(currentStage + 1);
+      }
+    }
+
+    function finishBonusStage() {
+      stopLoops();
+      clearObjects();
+      isBonus = false;
+      stageArea.classList.remove('bonusBg');
+      document.getElementById('bonusResultText').textContent = `現在スコア：${score}点！ この点数が最終ランクに効きます。`;
+      showScreen('bonusClear');
+    }
+
+    function getRank() {
+      if (score >= 4500) return { rank: 'S', comment: 'すごい。ボーナスも通常面もかなり取れています。' };
+      if (score >= 3200) return { rank: 'A', comment: 'かなり良い成績です。安定してクリアできています。' };
+      if (score >= 2200) return { rank: 'B', comment: 'クリア成功。次はボーナスとノーミスを狙えます。' };
+      return { rank: 'C', comment: 'まずはクリア達成。次はスコアアップを狙おう。' };
+    }
+
+    function showEnding() {
+      const result = getRank();
+      document.getElementById('finalRank').textContent = result.rank + ' RANK';
+      document.getElementById('endingScore').textContent = `最終スコア：${score}点`;
+      document.getElementById('endingComment').textContent = result.comment;
+      showScreen('ending');
+    }
+
+    function playerDead() {
+      stopLoops();
+      clearObjects();
+      document.getElementById('gameOverText').textContent = `ステージ${currentStage}でやられてしまいました。`;
+      document.getElementById('gameOverScore').textContent = `現在スコア：${score}点`;
+      showScreen('gameOver');
+    }
+
+    function retryStage() {
+      enterStage(currentStage);
+    }
+
+    function resetGame() {
+      stopLoops();
+      clearObjects();
+      currentStage = 1;
+      itemCount = 0;
+      life = 3;
+      score = 0;
+      bonusTime = 10;
+      isBonus = false;
+      stageArea.classList.remove('bonusBg');
+      showScreen('opening');
+    }
+
+    document.addEventListener('touchstart', e => {
+      if (!document.getElementById('playScreen').classList.contains('active')) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: false });
+
+    document.addEventListener('touchmove', e => {
+      if (!document.getElementById('playScreen').classList.contains('active')) return;
+      e.preventDefault();
+      const touch = e.touches[0];
+      playerX = touch.clientX - 29;
+      playerY = touch.clientY - 29;
+      clampPlayer();
+      updatePlayer();
+    }, { passive: false });
+
+    document.addEventListener('keydown', e => {
+      if (!document.getElementById('playScreen').classList.contains('active')) return;
+      const move = 24;
+      if (e.key === 'ArrowLeft') playerX -= move;
+      if (e.key === 'ArrowRight') playerX += move;
+      if (e.key === 'ArrowUp') playerY -= move;
+      if (e.key === 'ArrowDown') playerY += move;
+      clampPlayer();
+      updatePlayer();
+    });
+
+    function clampPlayer() {
+      playerX = Math.max(0, Math.min(window.innerWidth - 58, playerX));
+      playerY = Math.max(60, Math.min(window.innerHeight - 58, playerY));
+    }
+  </script>
+</body>
+</html>
